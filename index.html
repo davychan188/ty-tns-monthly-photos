@@ -285,19 +285,19 @@ function parseTreeFilename(filename) {
     const { finding, idx } = splitFindingAndIndex(m[4], idx0);
     const num = /^\d+$/.test(numPart) ? parseInt(numPart, 10) : 0;
     const label = num ? "AT" + num : "AT";
-    return { id: label, finding: finding || label, idx, estate: estate || "" };
+    return { id: label, finding: finding || label, idx, estate: estate || "", hasFinding: !!finding };
   }
   m = name.match(/^((?:[A-Z]{1,6}\d?)-T\d+)\s*(?:[\(\[]\s*(\d+)\s*[\)\]])?\s*[_\-\s]*(.*)$/i);
   if (m) {
     const treeId = m[1].toUpperCase();
     const { finding, idx } = splitFindingAndIndex(m[3], parseInt(m[2] || "0", 10) || 0);
-    return { id: treeId, finding, idx };
+    return { id: treeId, finding, idx, hasFinding: !!finding };
   }
   m = name.match(/^(T\d+)\s*(?:[\(\[]\s*(\d+)\s*[\)\]])?\s*[_\-\s]*(.*)$/i);
   if (m) {
     const treeId = m[1].toUpperCase();
     const { finding, idx } = splitFindingAndIndex(m[3], parseInt(m[2] || "0", 10) || 0);
-    return { id: treeId, finding, idx };
+    return { id: treeId, finding, idx, hasFinding: !!finding };
   }
   return null;
 }
@@ -575,11 +575,11 @@ async function generate() {
         groups[p.id].finding = "Photo";
       }
       const photo = await stampImage(f, formDate);
-      groups[p.id].photos.push({ idx: p.idx, name: f.name, photo });
+      groups[p.id].photos.push({ idx: p.idx, name: f.name, photo, hasFinding: !!p.hasFinding });
     }
     if (!order.length) throw new Error("沒有可辨識檔名的相片，無法產生報告");
     order.sort(compareTreeIds);
-    order.forEach(id => groups[id].photos.sort((a, b) => (a.idx ? 1 : 0) - (b.idx ? 1 : 0) || a.idx - b.idx || a.name.localeCompare(b.name, undefined, { numeric: true })));
+    order.forEach(id => groups[id].photos.sort((a, b) => (a.hasFinding ? 1 : 0) - (b.hasFinding ? 1 : 0) || (a.idx ? 1 : 0) - (b.idx ? 1 : 0) || a.idx - b.idx || a.name.localeCompare(b.name, undefined, { numeric: true })));
 
     const code = detectEstateFromFiles(files) || estateSel.value;
     if (ESTATE_BY_CODE[code]) applyEstate(code, true);
