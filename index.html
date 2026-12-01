@@ -255,6 +255,25 @@ refreshSignature();
 let files = [];
 const IMG_RE = /\.(jpe?g|png|gif|bmp|webp|tif{1,2})$/i;
 
+function splitFindingAndIndex(rest, idx) {
+  let s = (rest || "").replace(/^[\s_\-]+|[\s_\-]+$/g, "");
+  const take = (n, finding) => {
+    const v = parseInt(n, 10);
+    if (v) idx = v;
+    s = (finding || "").replace(/^[\s_\-#]+|[\s_\-#]+$/g, "");
+  };
+  let m;
+  if ((m = s.match(/^(.+?)\s*[\(\[]\s*(\d+)\s*[\)\]]\s*$/))) take(m[2], m[1]);
+  else if ((m = s.match(/^[\(\[]\s*(\d+)\s*[\)\]]\s*(.*)$/))) take(m[1], m[2]);
+  else if ((m = s.match(/^(.+?)\s*#\s*(\d+)\s*$/))) take(m[2], m[1]);
+  else if ((m = s.match(/^(\d+)\s*[_\-](.*)$/))) take(m[1], m[2]);
+  else if ((m = s.match(/^(.*?)[_\-](\d+)$/))) take(m[2], m[1]);
+  else if ((m = s.match(/^(\d+)$/))) take(m[1], "");
+  s = s.replace(/^[\s_\-#]+|[\s_\-#]+$/g, "");
+  if (s && !/[A-Za-z\u4e00-\u9fff]/.test(s)) s = "";
+  return { finding: s, idx: idx || 0 };
+}
+
 function parseTreeFilename(filename) {
   const name = filename.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "").trim();
   // AT can appear in any estate: "AT1_Wilting", "SS AT Dead tree (2)"
@@ -262,37 +281,22 @@ function parseTreeFilename(filename) {
   if (m && (m[1] || name.toUpperCase().startsWith("AT"))) {
     const estate = (m[1] || "").toUpperCase();
     const numPart = (m[2] || "").replace(/[\s_\-]/g, "");
-    let idx = parseInt(m[3] || "0", 10) || 0;
-    let rest = (m[4] || "").replace(/^[\s_\-]+|[\s_\-]+$/g, "");
-    let m2 = rest.match(/^(.+?)\s*[\(\[]\s*(\d+)\s*[\)\]]\s*$/);
-    if (m2) { rest = m2[1].trim(); idx = parseInt(m2[2], 10) || idx; }
-    let m3 = rest.match(/^(.+?)\s*#\s*(\d+)\s*$/);
-    if (m3) { rest = m3[1].trim(); idx = parseInt(m3[2], 10) || idx; }
+    const idx0 = parseInt(m[3] || "0", 10) || 0;
+    const { finding, idx } = splitFindingAndIndex(m[4], idx0);
     const num = /^\d+$/.test(numPart) ? parseInt(numPart, 10) : 0;
     const label = num ? "AT" + num : "AT";
-    let finding = rest.replace(/^[\s_\-#]+|[\s_\-#]+$/g, "");
-    if (finding && !/[A-Za-z\u4e00-\u9fff]/.test(finding)) finding = "";
-    return { id: label, finding: finding || label, idx: idx || num || 0, estate: estate || "" };
+    return { id: label, finding: finding || label, idx, estate: estate || "" };
   }
   m = name.match(/^((?:[A-Z]{1,6}\d?)-T\d+)\s*(?:[\(\[]\s*(\d+)\s*[\)\]])?\s*[_\-\s]*(.*)$/i);
   if (m) {
     const treeId = m[1].toUpperCase();
-    let idx = parseInt(m[2] || "0", 10) || 0;
-    let rest = (m[3] || "").replace(/^[\s_\-]+|[\s_\-]+$/g, "");
-    let m2 = rest.match(/^(.+?)\s*[\(\[]\s*(\d+)\s*[\)\]]\s*$/);
-    if (m2) { rest = m2[1].trim(); idx = parseInt(m2[2], 10) || idx; }
-    let m3 = rest.match(/^(.+?)\s*#\s*(\d+)\s*$/);
-    if (m3) { rest = m3[1].trim(); idx = parseInt(m3[2], 10) || idx; }
-    let finding = rest.replace(/^[\s_\-#]+|[\s_\-#]+$/g, "");
-    if (finding && !/[A-Za-z\u4e00-\u9fff]/.test(finding)) finding = "";
+    const { finding, idx } = splitFindingAndIndex(m[3], parseInt(m[2] || "0", 10) || 0);
     return { id: treeId, finding, idx };
   }
   m = name.match(/^(T\d+)\s*(?:[\(\[]\s*(\d+)\s*[\)\]])?\s*[_\-\s]*(.*)$/i);
   if (m) {
     const treeId = m[1].toUpperCase();
-    const idx = parseInt(m[2] || "0", 10) || 0;
-    let finding = (m[3] || "").replace(/^[\s_\-#]+|[\s_\-#]+$/g, "");
-    if (finding && !/[A-Za-z\u4e00-\u9fff]/.test(finding)) finding = "";
+    const { finding, idx } = splitFindingAndIndex(m[3], parseInt(m[2] || "0", 10) || 0);
     return { id: treeId, finding, idx };
   }
   return null;
@@ -575,7 +579,7 @@ async function generate() {
     }
     if (!order.length) throw new Error("沒有可辨識檔名的相片，無法產生報告");
     order.sort(compareTreeIds);
-    order.forEach(id => groups[id].photos.sort((a, b) => a.idx - b.idx || a.name.localeCompare(b.name)));
+    order.forEach(id => groups[id].photos.sort((a, b) => (a.idx ? 1 : 0) - (b.idx ? 1 : 0) || a.idx - b.idx || a.name.localeCompare(b.name, undefined, { numeric: true })));
 
     const code = detectEstateFromFiles(files) || estateSel.value;
     if (ESTATE_BY_CODE[code]) applyEstate(code, true);
