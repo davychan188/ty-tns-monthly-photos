@@ -134,7 +134,7 @@ if (typeof saveAs === "undefined") {
          ondragleave="this.style.borderColor='#a8c5a8';"
          ondrop="handleDrop(event)">
       <p style="font-size:1.1rem;margin-bottom:6px">📁 點擊選擇 或 拖入相片／資料夾</p>
-      <p class="hint">檔名例如：HKFU-T0005_Wound on branch.jpg · 可直接把 folder 拖進來</p>
+      <p class="hint">檔名例如：HKFU-T0005_Wound on branch.jpg、SS AT Dead tree (1).jpg · 可直接把 folder 拖進來</p>
     </div>
     <input type="file" id="files" accept="image/*" multiple style="display:none">
     <button type="button" class="btn-secondary" onclick="document.getElementById('folder').click()">📂 選擇整個資料夾</button>
@@ -257,13 +257,22 @@ const IMG_RE = /\.(jpe?g|png|gif|bmp|webp|tif{1,2})$/i;
 
 function parseTreeFilename(filename) {
   const name = filename.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "").trim();
-  let m = name.match(/^AT([\s_\-]*\d+)?[\s_\-]*(.*)$/i);
-  if (m && name.toUpperCase().startsWith("AT")) {
-    const numPart = (m[1] || "").replace(/[\s_\-]/g, "");
-    const rest = (m[2] || "").replace(/^[\s_\-]+|[\s_\-]+$/g, "");
+  // AT can appear in any estate: "AT1_Wilting", "SS AT Dead tree (2)"
+  let m = name.match(/^(?:([A-Z]{1,6}\d?)[\s_\-]+)?AT([\s_\-]*\d+)?(?:\s*[\(\[]\s*(\d+)\s*[\)\]])?[\s_\-]*(.*)$/i);
+  if (m && (m[1] || name.toUpperCase().startsWith("AT"))) {
+    const estate = (m[1] || "").toUpperCase();
+    const numPart = (m[2] || "").replace(/[\s_\-]/g, "");
+    let idx = parseInt(m[3] || "0", 10) || 0;
+    let rest = (m[4] || "").replace(/^[\s_\-]+|[\s_\-]+$/g, "");
+    let m2 = rest.match(/^(.+?)\s*[\(\[]\s*(\d+)\s*[\)\]]\s*$/);
+    if (m2) { rest = m2[1].trim(); idx = parseInt(m2[2], 10) || idx; }
+    let m3 = rest.match(/^(.+?)\s*#\s*(\d+)\s*$/);
+    if (m3) { rest = m3[1].trim(); idx = parseInt(m3[2], 10) || idx; }
     const num = /^\d+$/.test(numPart) ? parseInt(numPart, 10) : 0;
     const label = num ? "AT" + num : "AT";
-    return { id: label, finding: rest || label, idx: num || 0 };
+    let finding = rest.replace(/^[\s_\-#]+|[\s_\-#]+$/g, "");
+    if (finding && !/[A-Za-z\u4e00-\u9fff]/.test(finding)) finding = "";
+    return { id: label, finding: finding || label, idx: idx || num || 0, estate: estate || "" };
   }
   m = name.match(/^((?:[A-Z]{1,6}\d?)-T\d+)\s*(?:[\(\[]\s*(\d+)\s*[\)\]])?\s*[_\-\s]*(.*)$/i);
   if (m) {
@@ -301,6 +310,7 @@ function detectEstateFromFiles(list) {
   for (const f of list) {
     const p = parseTreeFilename(f.name);
     if (!p) continue;
+    if (p.estate && ESTATE_BY_CODE[p.estate]) return p.estate;
     const m = p.id.match(/^([A-Z]{1,6}\d?)-T\d+/);
     if (m && ESTATE_BY_CODE[m[1]]) return m[1];
   }
